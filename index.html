@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery, Transfer and Forgetting</title>
+<meta name="description" content="What does a student inherit from its teacher with on-policy distillation? Recovery, transfer and forgetting across models, domains and teachers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1.5C18.2 1.5 21.5 5.5 21.5 9.5C21.5 12.8 18.2 14 18.2 16.2C18.2 18.4 27 19.8 27 24.2C27 28.4 20 30.5 16 30.5C12 30.5 5 28.4 5 24.2C5 19.8 13.8 18.4 13.8 16.2C13.8 14 10.5 12.8 10.5 9.5C10.5 5.5 13.8 1.5 16 1.5Z' fill='%23355146'/%3E%3Cline x1='16' y1='4' x2='16' y2='28' stroke='%23fbf9f4' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='23' r='2.6' fill='%23fbf9f4'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">Recovery · Transfer · Forgetting</a>
+    <nav class="navlinks" id="navlinks" aria-label="Sections">
+      <a href="#takeaways">Takeaways</a>
+      <a href="#setup">Setup</a>
+      <a href="#rtf">What students learn</a>
+      <a href="#scale">Scaling</a>
+      <a href="#data">Data</a>
+      <a href="#robust">Other settings</a>
+      <a href="#cite">Cite</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</header>
+
+<div id="margins" aria-hidden="true"></div>
+<div id="tip" role="tooltip"></div>
+
+<main id="top">
+  <section class="col hero">
+    <h1>Recovery, Transfer and Forgetting with <em>On-Policy Distillation</em></h1>
+    <div class="authors">
+      Ashutosh Adhikari<sup>1</sup>, &nbsp;Florian Strub<sup>2</sup>, &nbsp;Tom Hosking<sup>2</sup>
+    </div>
+    <div class="affil"><span><sup>1</sup>University of Edinburgh</span><span><sup>2</sup>Cohere</span></div>
+    <div class="links">
+      <a class="btn" href="https://arxiv.org/abs/2612.13544" target="_blank" rel="noopener">Paper (arXiv)</a>
+      <a class="btn" href="https://arxiv.org/pdf/2612.13544" target="_blank" rel="noopener">PDF</a>
+      <a class="btn" href="#cite">BibTeX</a>
+    </div>
+  </section>
+
+  <div class="grove" id="grove" role="img" aria-label="Three violins: students recover 97% of the experts' gain, transfer 55%, and stay 18% above initialization on held-out domains."></div>
+  <div class="grove-cap col">Every circle is a student checkpoint. 0% is the student before OPD, 100% is the expert.</div>
+
+  <section class="col">
+    <div class="tldr" role="note" aria-label="TL;DR">
+      <div class="tldr-k">TL;DR</div>
+      <p class="tldr-main">On-policy distillation <span class="k r">recovers</span> the teacher's expertise, <span class="k t">partially transfers</span> its other skills, and causes <span class="k f">no systematic forgetting</span>.</p>
+      <div class="tldr-nums">
+        <div><b>97%</b><span>of the experts' gain recovered</span></div>
+        <div><b>55%</b><span>transferred without a single prompt from that domain</span></div>
+        <div><b>~3K</b><span>in-domain prompts recover 93–98% of the gain</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="col">
+    <p class="lede">On-policy distillation (OPD) is now a standard step in post-training: experts are trained separately and then distilled into a single student. But what does the student actually <em>inherit</em>? We distill multi-expertise teachers on <b>one</b> of their domains and measure three things: <span class="term-r">recovery</span> of the distilled expertise, <span class="term-t">transfer</span> of the teacher's other expertise, and systematic <span class="term-f">forgetting</span> of skills that neither the teacher nor the data cover.</p>
+
+    <aside class="takeaways" id="takeaways" data-nav>
+      <div class="ttl">Key takeaways</div>
+      <ol>
+        <li><b>OPD recovers the teacher's expertise.</b> Students recover <span class="num">97%</span> of the experts' gain in the distilled domain and are not significantly worse than the experts.</li>
+        <li><b>OPD transfers about half of the teacher's other expertise.</b> Without seeing a single prompt from it, students gain <span class="num">55%</span> of the experts' gain on the teacher's second domain.</li>
+        <li><b>OPD does not cause systematic forgetting.</b> On domains neither the teacher nor the data cover, students stay above their initialization.</li>
+        <li><b>Recovery comes early, transfer keeps growing.</b> Recovery plateaus within about 100 steps; transfer grows by <span class="num">5.6%</span> per doubling of distillation tokens; 400 steps cause no systematic forgetting.</li>
+        <li><b>A few thousand prompts are enough.</b> About <span class="num">3K</span> in-domain prompts recover <span class="num">93–98%</span> of the teacher's gain. Count data in prompts, not tokens.</li>
+      </ol>
+    </aside>
+
+    <!-- ===================== SETUP ===================== -->
+    <h2 id="setup" data-nav>One teacher, two expertises, one distillation domain</h2>
+    <p>We pick three minimally overlapping domains: <b>Agentic</b>, <b>STEM</b> and machine translation (<b>MT</b>). For each pair we train an RL expert from the initial model π<sub>0</sub>, giving three teachers (Agentic+STEM, Agentic+MT, STEM+MT). A student, also starting from π<sub>0</sub>, is distilled with OPD on prompts from <em>one</em> of its teacher's domains. Every student is then evaluated in all three domains, and each evaluation answers a different question. Choose a teacher and a distillation domain to see which is which:</p>
+
+    <div class="setup" id="setupBox">
+      <div class="setup-ctl">
+        <div class="toggles" id="teacherPick"><span class="lbl">Teacher trained on</span></div>
+        <div class="toggles" id="distillPick"><span class="lbl">Student distilled on</span></div>
+      </div>
+      <div class="setup-flow">
+        <div class="node"><div class="k">Expert teacher</div><div class="v" id="nTeacher"></div></div>
+        <div class="arrow">→</div>
+        <div class="node"><div class="k">Student distilled on</div><div class="v" id="nStudent"></div></div>
+        <div class="arrow">→</div>
+        <div class="evals" id="nEvals"></div>
+      </div>
+    </div>
+
+    <p style="margin-top:22px">To compare different benchmarks and models on one scale, we report each score as the share of the experts' gain over initialization that a model achieves:</p>
+    <div class="eq">G<sub>d</sub>(π) = 100 ×
+      <span class="frac"><span>S<sub>d</sub>(π) − S<sub>d</sub>(π<sub>0</sub>)</span><span>S̄<sub>d</sub> − S<sub>d</sub>(π<sub>0</sub>)</span></span></div>
+    <p>where S̄<sub>d</sub> is the mean score of the two experts trained on domain <i>d</i>. <b>0%</b> means the student is where it started, and <b>100%</b> means it matches the experts. Below 0% is forgetting.</p>
+
+    <figure class="fig" data-draw="scroll">
+      <div class="fig-head">
+        <div class="fig-title">Experts are experts</div>
+        <div class="toggles" id="expertPick"></div>
+      </div>
+      <div class="panes" id="expertsChart"></div>
+      <figcaption>Gain over the initialization of the three RL teachers on one benchmark per domain, for each model (each model is measured against its own initialization). <b>Filled</b> dots are teachers trained on that domain and <b>hollow</b> dots are the one that was not. The dashed line at 0 is the initialization. In every domain the experts beat both the initialization and the non-expert, which is what we need before measuring the experts' gain.</figcaption>
+    </figure>
+
+    <!-- ===================== RQ1-3 ===================== -->
+    <h2 id="rtf" data-nav>What do students learn from their teachers?</h2>
+    <p>We pool every student checkpoint from step 100 onward: 12 runs across two 30B MoE students (Qwen3-30B-A3B-Thinking and NMC, a proprietary model) and three domains. Use the buttons to split the result by student model or evaluation.</p>
+
+    <figure class="fig" data-trigger="heading" id="rtfFig">
+      <div class="fig-head">
+        <div class="fig-title">Recovery, transfer and forgetting</div>
+        <div class="toggles" id="rtfPick"></div>
+      </div>
+      <div class="panes" id="rtfChart"></div>
+      <div class="statrow" id="rtfStats"></div>
+      <figcaption>Each circle is one student checkpoint and the shape is a kernel density estimate. The black point is the mean. The red area marks students below their initialization.</figcaption>
+    </figure>
+
+    <h3>OPD <span class="term-r">recovers</span> expert performance</h3>
+    <p>Evaluated on the domain they were distilled on, students recover <b>97%</b> of the experts' gain and are not significantly worse than the experts. This holds for both student models and all three domains.</p>
+
+    <h3>OPD partially <span class="term-t">transfers</span> the teacher's other expertise</h3>
+    <p>On the teacher's second domain, from which the student never sees a prompt, students gain <b>55%</b> of the experts' gain. That is significantly above initialization but also significantly below the experts. So transfer is real but partial. It cuts both ways: a student can pick up skills nobody wrote data for, and it can also inherit the teacher's biases.</p>
+
+    <figure class="fig">
+      <div class="fig-head">
+        <div class="fig-title">Transfer comes from the teacher, not the prompts</div>
+        <div class="toggles" id="matchedPick"></div>
+      </div>
+      <div class="chart" id="matchedChart"></div>
+      <figcaption>Same student model, same distillation prompts, same evaluation. The only difference is whether the teacher holds the evaluated expertise. Each line is one matched pair; hover to see it. The expert teacher transfers more in <b>13 of 14</b> pairs, by <b>39 points</b> on average, significantly for both student models.</figcaption>
+    </figure>
+
+    <h3>OPD does not systematically induce <span class="term-f">forgetting</span></h3>
+    <p>On the third domain, which neither the teacher nor the distillation data cover, the mean is <b>18%</b>. Students are not significantly worse than their initialization, and only 29% of checkpoints fall below it. If anything they improve slightly. On TruthfulQA, which no domain covers, NMC students move by +0.7 points, about the same as their teachers (+0.9).</p>
+
+    <!-- ===================== RQ4 ===================== -->
+    <h2 id="scale" data-nav>How do these effects change with scale?</h2>
+    <p>We train students for up to 400 steps and evaluate every intermediate checkpoint. Drag the slider to train longer and watch the fits update. Recovery is there from the first checkpoints. Transfer keeps climbing. Forgetting never shows up.</p>
+
+    <figure class="fig">
+      <div class="slider-row">
+        <span>Distillation tokens seen up to</span>
+        <input type="range" id="tokSlider" min="0.2" max="3" step="0.05" value="3" aria-label="Maximum distillation tokens">
+        <span class="val" id="tokVal"></span>
+        <button class="pill" id="tokPlay">▶ Play</button>
+      </div>
+      <div class="panes" id="tokChart"></div>
+      <div class="statrow" id="tokStats"></div>
+      <figcaption>Each circle is one student checkpoint. The <b>green area</b> holds students above their experts and the <b>red area</b> holds students below their initialization. The dashed line is a least-squares fit over the checkpoints shown, and <i>r</i> is recomputed live. The paper reports the full range, with within-run slopes per doubling of tokens.</figcaption>
+    </figure>
+
+    <p><span class="term-r">Recovery</span> is realized early and stays flat: Pearson <i>r</i> = 0.25, and +2.7% per doubling of tokens within runs. There is no sign of overfitting. <span class="term-t">Transfer</span> rises from near initialization towards the teacher: <i>r</i> = 0.61, +5.6% per doubling. <span class="term-f">Forgetting</span> does not get worse with training: <i>r</i> = 0.13.</p>
+    <p class="callout">This ordering matches gradient descent fitting strong components before weaker ones: distilling π<sub>T</sub><sup>AB</sup> on <i>A</i> realizes recovery on <i>A</i> first, and transfer on <i>B</i> follows.</p>
+
+    <!-- ===================== RQ5 ===================== -->
+    <h2 id="data" data-nav>How much in-domain data does recovery need?</h2>
+    <p>Transfer alone stays significantly below the teacher, so to fully recover a domain you need some of its prompts. How many? We distill from each two-domain teacher on mixes that draw a share α ∈ {0, 5, 10, 25, 50, 75, 90, 95, 100}% of prompts from one domain, and train for 100 steps of 512 prompts.</p>
+
+    <figure class="fig">
+      <div class="fig-title">Recovery against in-domain prompts seen</div>
+      <div class="chart" id="promptChart"></div>
+      <figcaption>Grey circles are checkpoints from every data mix. Black points are binned means. With no in-domain prompts, students reach 30% (transfer alone). From about <b>3K prompts</b>, mean recovery is 93–98% and no longer significantly below the teacher.</figcaption>
+    </figure>
+
+    <h3>Count prompts, not tokens</h3>
+    <p>For each of the six domain/teacher pairs, we find the fewest in-domain prompts at which a checkpoint reaches 90% of the student's plateau. Measured in prompts the pairs sit close together. Measured in tokens they spread over an order of magnitude. Neither rollout length (Spearman ρ = −0.66) nor the teacher's training reward (ρ = 0.14) predicts how much data a pair needs.</p>
+    <figure class="fig">
+      <div class="panes four" id="threshChart"></div>
+      <figcaption>Each row is one domain (teacher) pair, and the shaded band spans the min–max range. In prompts the range is <b>0.85–2.5K (2.9×)</b>; in tokens it is <b>2.2–20.6M (9×)</b>.</figcaption>
+    </figure>
+
+    <h3>More steps only help when data is scarce</h3>
+    <figure class="fig">
+      <div class="fig-head">
+        <div class="fig-title">Recovery at each training budget by in-domain share</div>
+        <div class="toggles" id="sharePick"><span class="lbl">Highlight share</span></div>
+      </div>
+      <div class="chart" id="stepsChart"></div>
+      <figcaption>Mean over the six skill/teacher pairs; 512 prompts per step. The red area marks the tight budget of 25 steps. A 5% share recovers 55% at step 25 and climbs to 84%, 91% and 95% by step 100. From step 75 on, every share of 5% or more recovers 91–102%.</figcaption>
+    </figure>
+    <p>With a tight step budget, recovery scales with the in-domain share. Without one, the exact mix barely matters: from step 75 on, every share of 5% or more is at or near the teacher. When you build a data mix for multi-expertise teachers, a few thousand prompts per domain matter more than fine-tuning the proportions.</p>
+
+    <!-- ===================== ROBUSTNESS ===================== -->
+    <h2 id="robust" data-nav>Do the findings hold in other settings?</h2>
+    <p>Our main setting isolates OPD: a single RL teacher sharing the student's initialization. In practice OPD is also run with several teachers, from SFT teachers, and across model sizes. We test each.</p>
+
+    <figure class="fig" data-trigger="heading">
+      <div class="tabs" id="robTabs" role="tablist"></div>
+      <div class="panes" id="robChart"></div>
+      <figcaption id="robCap"></figcaption>
+    </figure>
+
+    <!-- ===================== CONCLUSION ===================== -->
+    <h2 id="conclusion">What this means for practitioners</h2>
+    <p>Across three domains, two 30B model families, a smaller student, RL and SFT teachers, and single- and multi-teacher setups, the picture is consistent. OPD <span class="term-r">recovers</span> what it is trained on, quickly and robustly. It <span class="term-t">transfers</span> part of the teacher's other expertise, and that share grows with training. It does not cause systematic <span class="term-f">forgetting</span>. In practice:</p>
+    <ul>
+      <li>A few thousand prompts per domain are enough to consolidate an expert's skill. Budget data in prompts, not tokens.</li>
+      <li>You can scale OPD training without trading away the student's other capabilities.</li>
+      <li>The student also picks up teacher skills you have no data for. The same mechanism can carry over unwanted teacher behaviour, so choose teachers carefully.</li>
+    </ul>
+
+    <!-- ===================== CITE ===================== -->
+    <h2 id="cite" data-nav>BibTeX</h2>
+    <div class="bibtex" id="bib">@article{adhikari2026recovery,
+  title   = {Recovery, Transfer and Forgetting with On-Policy Distillation},
+  author  = {Adhikari, Ashutosh and Strub, Florian and Hosking, Tom},
+  journal = {arXiv preprint arXiv:2612.13544},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2612.13544}
+}<button class="pill copy" id="copyBib">Copy</button></div>
+  </section>
+
+  <footer>Figures on this page are drawn in your browser from the data behind the paper's figures.</footer>
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
